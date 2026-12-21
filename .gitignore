@@ -1,0 +1,39 @@
+## Ignore Visual Studio / .NET temporary files, build results, and local secrets
+.nuget/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage/
+
+## Node / Next.js
+node_modules/
+.next/
+.next-prod/
+.npm-cache/
+out/
+*.tsbuildinfo
+
+## Secrets, Certificates & Keys (NEVER COMMIT)
+*.pfx
+*.p12
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.Production.json
+
+## Local Docker & SQLite buffers
+.docker-data/
+*.db
+*.db-shm
+*.db-wal
