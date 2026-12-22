@@ -84,6 +84,8 @@ export interface GpoPolicyItem {
   id: string;
   name: string;
   linkedOu: string;
+  linkedOus?: string[];
+  enforced?: boolean;
   version: string;
   modifiedAt: string;
   source: "sanad" | "drift" | "readonly";
@@ -123,11 +125,20 @@ export interface NetworkAssetItem {
   llmnrAlert?: boolean;
 }
 
+export type FirewallVendorType =
+  | "FortiGate"
+  | "Sophos"
+  | "CiscoASA"
+  | "MikroTik"
+  | "pfSense"
+  | "PaloAlto";
+
 export interface FirewallVendorDevice {
   id: string;
-  vendor: "FortiGate" | "Sophos" | "CiscoASA";
+  vendor: FirewallVendorType;
   model: string;
   firmware: string;
+  mgmtIp?: string;
   site: "القاهرة" | "الإسكندرية";
   connected: boolean;
   haStatus: string;
@@ -250,6 +261,17 @@ interface SanadContextValue {
     assignments: Record<string, string>
   ) => string;
   advanceGpoTemplateCanary: (templateCode: string) => string | null;
+  draftLinkGpoToOu: (gpoId: string, ouDn: string) => string;
+  draftUnlinkGpoFromOu: (gpoId: string, ouDn: string) => string;
+  draftMoveUserToOu: (objectGuid: string, targetOuDn: string) => string;
+  addFirewallDevice: (input: {
+    vendor: FirewallVendorType;
+    model: string;
+    mgmtIp: string;
+    firmware: string;
+    site: "القاهرة" | "الإسكندرية";
+  }) => FirewallVendorDevice;
+  removeFirewallDevice: (id: string) => void;
 }
 
 const SanadContext = createContext<SanadContextValue | null>(null);
@@ -1027,6 +1049,79 @@ const INITIAL_ASSETS: NetworkAssetItem[] = [
     openPorts: [445],
     site: "القاهرة",
   },
+  {
+    id: "AST-10",
+    hostname: "DESKTOP-NEW-HR04",
+    ip: "10.10.20.43",
+    mac: "D8:BB:C1:31:04:19",
+    vendor: "HP ProBook",
+    category: "Workstation",
+    trustState: "Known",
+    domainJoined: false,
+    switchPort: "SW-CAIRO-02 • Gi0/06",
+    sources: ["DHCP", "ARP", "SNMP"],
+    openPorts: [135, 445, 5985],
+    site: "القاهرة",
+  },
+  {
+    id: "AST-11",
+    hostname: "DESKTOP-NEW-OPS05",
+    ip: "10.10.20.44",
+    mac: "F0:2F:74:82:99:44",
+    vendor: "Lenovo ThinkPad",
+    category: "Workstation",
+    trustState: "Known",
+    domainJoined: false,
+    switchPort: "SW-CAIRO-02 • Gi0/07",
+    sources: ["DHCP", "ARP", "SNMP"],
+    openPorts: [135, 445, 5985],
+    site: "القاهرة",
+  },
+  {
+    id: "AST-12",
+    hostname: "WS-FIN-MONA.nile.local",
+    ip: "10.10.20.28",
+    mac: "D8:BB:C1:22:01:14",
+    vendor: "Dell OptiPlex",
+    category: "Workstation",
+    trustState: "Managed",
+    domainJoined: true,
+    assignedUser: "m.shazly",
+    switchPort: "SW-CAIRO-02 • Gi0/02",
+    sources: ["AD", "DHCP", "SNMP"],
+    openPorts: [445],
+    site: "القاهرة",
+  },
+  {
+    id: "AST-13",
+    hostname: "WS-HD-01.nile.local",
+    ip: "10.10.20.29",
+    mac: "D8:BB:C1:22:01:19",
+    vendor: "HP EliteDesk",
+    category: "Workstation",
+    trustState: "Managed",
+    domainJoined: true,
+    assignedUser: "m.hassan",
+    switchPort: "SW-CAIRO-02 • Gi0/03",
+    sources: ["AD", "DHCP", "SNMP"],
+    openPorts: [445, 3389],
+    site: "القاهرة",
+  },
+  {
+    id: "AST-14",
+    hostname: "WS-ALEX-01.nile.local",
+    ip: "10.20.10.21",
+    mac: "F0:2F:74:82:99:11",
+    vendor: "Lenovo ThinkCentre",
+    category: "Workstation",
+    trustState: "Managed",
+    domainJoined: true,
+    assignedUser: "s.nabil",
+    switchPort: "SW-ALEX-01 • Gi0/02",
+    sources: ["AD", "DHCP"],
+    openPorts: [445],
+    site: "الإسكندرية",
+  },
 ];
 
 const INITIAL_FIREWALLS: FirewallVendorDevice[] = [
@@ -1386,17 +1481,34 @@ export function SanadProvider({ children }: { children: React.ReactNode }) {
   const [gpos, setGpos] = useState<GpoPolicyItem[]>(INITIAL_GPOS);
   const [gpoTemplates, setGpoTemplates] = useState<GpoTemplateItem[]>(INITIAL_TEMPLATES);
   const [networkAssets, setNetworkAssets] = useState<NetworkAssetItem[]>(INITIAL_ASSETS);
-  const [firewalls] = useState<FirewallVendorDevice[]>(INITIAL_FIREWALLS);
+  const [firewalls, setFirewalls] = useState<FirewallVendorDevice[]>(INITIAL_FIREWALLS);
   const [approvals, setApprovals] = useState<ApprovalRequestItem[]>(INITIAL_APPROVALS);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(INITIAL_AUDIT);
 
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [copilotContextLabel, setCopilotContextLabel] = useState("لوحة النهارده — النيل للتجارة");
 
+  // Hydrate persisted language preference safely on client
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("sanad_lang");
+      if (saved === "en" || saved === "ar") {
+        setLang(saved);
+      }
+    } catch {
+      // Ignore storage access errors in restricted modes
+    }
+  }, []);
+
   // Sync HTML dir/lang/data-theme attributes cleanly
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    try {
+      window.localStorage.setItem("sanad_lang", lang);
+    } catch {
+      // Ignore storage access errors
+    }
   }, [lang]);
 
   useEffect(() => {
@@ -1932,6 +2044,202 @@ export function SanadProvider({ children }: { children: React.ReactNode }) {
     return null;
   };
 
+  const draftLinkGpoToOu = (gpoId: string, ouDn: string): string => {
+    const gpo = gpos.find((g) => g.id === gpoId);
+    if (!gpo) return "";
+    setGpos((prev) =>
+      prev.map((g) => {
+        if (g.id !== gpoId) return g;
+        const current = g.linkedOus ?? [g.linkedOu];
+        const next = Array.from(new Set([...current, ouDn]));
+        return { ...g, linkedOus: next, linkedOu: next[0] ?? ouDn };
+      })
+    );
+    const newId = `APR-${903 + approvals.length}`;
+    setApprovals((prev) => [
+      {
+        id: newId,
+        actionCode: "GPO.Link.Create",
+        titleAr: `ربط السياسة ${gpo.name} بالوحدة ${ouDn.split(",")[0]}`,
+        titleEn: `Link GPO ${gpo.name} to ${ouDn}`,
+        plainSummaryAr: `تطبيق إعدادات ${gpo.name} على أجهزة ومستخدمي ${ouDn} بعد تأكيد البصمة.`,
+        requestedBy: "كريم عادل",
+        requestedAt: "الآن",
+        expiresInSec: 600,
+        riskTier: "Medium",
+        targetDnOrScope: ouDn,
+        dryRunLines: [`+ New-GPLink -Name "${gpo.name}" -Target "${ouDn}" -LinkEnabled Yes`],
+        platformSigned: true,
+        primaryPasskeySigned: false,
+        secondApproverRequired: false,
+        secondApproverSigned: false,
+        secondApproverName: "منى الشاذلي",
+        status: "pending",
+      },
+      ...prev,
+    ]);
+    appendAudit(`ربط السياسة ${gpo.name} على ${ouDn} (${newId})`, "تم عبر السحب والإفلات في لوحة سَنَد", "info", "كريم عادل");
+    return newId;
+  };
+
+  const draftUnlinkGpoFromOu = (gpoId: string, ouDn: string): string => {
+    const gpo = gpos.find((g) => g.id === gpoId);
+    if (!gpo) return "";
+    setGpos((prev) =>
+      prev.map((g) => {
+        if (g.id !== gpoId) return g;
+        const current = g.linkedOus ?? [g.linkedOu];
+        const next = current.filter((d) => d !== ouDn);
+        return { ...g, linkedOus: next, linkedOu: next[0] ?? "" };
+      })
+    );
+    const newId = `APR-${903 + approvals.length}`;
+    setApprovals((prev) => [
+      {
+        id: newId,
+        actionCode: "GPO.Link.Remove",
+        titleAr: `فك ربط السياسة ${gpo.name} من ${ouDn.split(",")[0]}`,
+        titleEn: `Unlink GPO ${gpo.name} from ${ouDn}`,
+        plainSummaryAr: `إزالة ربط ${gpo.name} من ${ouDn} مع الإبقاء على السياسة محفوظة في الخزنة.`,
+        requestedBy: "كريم عادل",
+        requestedAt: "الآن",
+        expiresInSec: 600,
+        riskTier: "Medium",
+        targetDnOrScope: ouDn,
+        dryRunLines: [`- Remove-GPLink -Name "${gpo.name}" -Target "${ouDn}"`],
+        platformSigned: true,
+        primaryPasskeySigned: false,
+        secondApproverRequired: false,
+        secondApproverSigned: false,
+        secondApproverName: "منى الشاذلي",
+        status: "pending",
+      },
+      ...prev,
+    ]);
+    return newId;
+  };
+
+  const draftMoveUserToOu = (objectGuid: string, targetOuDn: string): string => {
+    const user = adUsers.find((u) => u.objectGuid === objectGuid);
+    if (!user || user.ouDn === targetOuDn) return "";
+    const shortOu = targetOuDn.split(",")[0].replace(/^OU=/i, "");
+    setAdUsers((prev) =>
+      prev.map((u) =>
+        u.objectGuid === objectGuid
+          ? { ...u, ouDn: targetOuDn, ouShort: shortOu, usnChanged: u.usnChanged + 1 }
+          : u
+      )
+    );
+    const newId = `APR-${903 + approvals.length}`;
+    setApprovals((prev) => [
+      {
+        id: newId,
+        actionCode: "AD.User.MoveOu",
+        titleAr: `نقل المستخدم ${user.displayName} إلى ${shortOu}`,
+        titleEn: `Move ${user.samAccountName} to ${targetOuDn}`,
+        plainSummaryAr: `نقل الحساب من ${user.ouShort} إلى ${shortOu} وتحديث تطبيق السياسات المرتبطة.`,
+        requestedBy: "كريم عادل",
+        requestedAt: "الآن",
+        expiresInSec: 600,
+        riskTier: "Low",
+        targetDnOrScope: targetOuDn,
+        dryRunLines: [`~ Move-ADObject "${user.samAccountName}" -TargetPath "${targetOuDn}"`],
+        platformSigned: true,
+        primaryPasskeySigned: false,
+        secondApproverRequired: false,
+        secondApproverSigned: false,
+        secondApproverName: "منى الشاذلي",
+        status: "pending",
+      },
+      ...prev,
+    ]);
+    return newId;
+  };
+
+  const addFirewallDevice = (input: {
+    vendor: FirewallVendorType;
+    model: string;
+    mgmtIp: string;
+    firmware: string;
+    site: "القاهرة" | "الإسكندرية";
+  }): FirewallVendorDevice => {
+    const created: FirewallVendorDevice = {
+      id: `FW-USR-${Date.now().toString().slice(-4)}`,
+      vendor: input.vendor,
+      model: input.model.trim() || `${input.vendor} Appliance`,
+      firmware: input.firmware.trim() || "Latest Verified",
+      mgmtIp: input.mgmtIp.trim() || "10.10.20.254",
+      site: input.site,
+      connected: true,
+      haStatus: "Standalone (تم الربط للقراءة فقط ✓)",
+      wanStatus: `Management ${input.mgmtIp.trim() || "10.10.20.254"} • HTTPS Read-Only API`,
+      rules: [
+        {
+          id: "10",
+          name: "Corp-Outbound-HTTPS",
+          srcZone: "LAN",
+          dstZone: "WAN",
+          srcAddr: "10.10.20.0/24",
+          dstAddr: "all",
+          service: "HTTPS, DNS",
+          action: "ACCEPT",
+          utmEnabled: true,
+          issueTag: "CLEAN",
+          hitCount24h: 14200,
+        },
+        {
+          id: "15",
+          name: "Default-Deny-Inbound",
+          srcZone: "WAN",
+          dstZone: "LAN",
+          srcAddr: "all",
+          dstAddr: "all",
+          service: "ALL",
+          action: "DENY",
+          utmEnabled: true,
+          issueTag: "CLEAN",
+          hitCount24h: 812,
+        },
+      ],
+      configSnapshots: [
+        {
+          version: "v1 (النسخة الأولية في الخزنة)",
+          capturedAt: "الآن",
+          author: "Sanad Multi-Vendor Adapter",
+          sha256: "e1b9a4f02c88...71aa",
+          diffLines: [
+            { type: "add", text: `# Onboarded ${input.vendor} (${input.model}) @ ${input.mgmtIp}` },
+            { type: "ctx", text: 'set api-secret "[REDACTED-BY-SANAD-VAULT]"' },
+          ],
+        },
+      ],
+      logs: [
+        {
+          timestampUtc: new Date().toISOString(),
+          level: "info",
+          action: "accept",
+          srcIp: input.mgmtIp || "10.10.20.254",
+          dstIp: "10.10.20.2",
+          dstPort: 443,
+          policyId: 10,
+          msg: `Initial read-only telemetry handshake verified for ${input.vendor} ${input.model}`,
+        },
+      ],
+    };
+    setFirewalls((prev) => [...prev, created]);
+    appendAudit(
+      `إضافة جهاز فايروول جديد (${created.vendor} — ${created.model})`,
+      `الفرع: ${created.site} • عنوان الإدارة: ${created.mgmtIp} • صلاحية قراءة فقط`,
+      "secure",
+      "كريم عادل"
+    );
+    return created;
+  };
+
+  const removeFirewallDevice = (id: string) => {
+    setFirewalls((prev) => (prev.length > 1 ? prev.filter((f) => f.id !== id) : prev));
+  };
+
   return (
     <SanadContext.Provider
       value={{
@@ -1969,6 +2277,11 @@ export function SanadProvider({ children }: { children: React.ReactNode }) {
         draftToggleGroupMember,
         draftBulkDomainOnboarding,
         advanceGpoTemplateCanary,
+        draftLinkGpoToOu,
+        draftUnlinkGpoFromOu,
+        draftMoveUserToOu,
+        addFirewallDevice,
+        removeFirewallDevice,
       }}
     >
       {children}

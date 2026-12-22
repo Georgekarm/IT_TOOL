@@ -1,15 +1,22 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertOctagon,
   AlertTriangle,
   Calculator,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Fingerprint,
   Info,
+  Laptop,
   Lock,
+  Monitor,
+  Search,
+  Server,
   ShieldCheck,
   TrendingUp,
   X,
@@ -121,8 +128,8 @@ export function ShieldRing({
   onDark?: boolean;
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  const strokeWidth = size >= 200 ? 13 : size >= 140 ? 11 : 7;
-  const radius = (size - strokeWidth * 2) / 2;
+  const strokeWidth = size >= 200 ? 13 : size >= 140 ? 10 : size >= 90 ? 7 : 5;
+  const radius = (size - strokeWidth * 2 - 2) / 2;
   const circumference = 2 * Math.PI * radius;
   const arcFraction = 300 / 360; // 300-degree open shield arc
   const totalArc = circumference * arcFraction;
@@ -141,14 +148,14 @@ export function ShieldRing({
 
   return (
     <div
-      className="relative inline-flex flex-col items-center justify-center select-none"
+      className="relative inline-flex flex-col items-center justify-center select-none shrink-0"
       style={{ width: size, height: size }}
     >
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
-        className="overflow-visible"
+        className="block"
       >
         {/* Background 300° Track rotated so the 60° opening sits cleanly at the bottom */}
         <circle
@@ -179,14 +186,16 @@ export function ShieldRing({
         />
       </svg>
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
         <span
-          className={`font-display font-bold tabular-nums tracking-tight ${
+          className={`font-display font-bold tabular-nums leading-none tracking-tight ${
             size >= 200
               ? "text-5xl"
               : size >= 140
               ? "text-4xl"
-              : "text-lg"
+              : size >= 90
+              ? "text-xl"
+              : "text-[13px]"
           } ${onDark ? "text-white" : "text-[var(--text-primary)]"}`}
         >
           {clamped}%
@@ -588,6 +597,400 @@ export function MeasurementBreakdownPanel({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * CenterModal — Sleek animated centered dialog replacing clunky left/right slide drawers!
+ */
+export function CenterModal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  icon,
+  size = "lg",
+  footer,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  size?: "md" | "lg" | "xl";
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, onClose]);
+
+  if (!open || !mounted) return null;
+
+  const widthMap = {
+    md: "max-w-lg",
+    lg: "max-w-2xl",
+    xl: "max-w-4xl",
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-[#0B0F26]/60 backdrop-blur-sm animate-backdrop-fade"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div
+        className={`w-full ${widthMap[size]} max-h-[88vh] flex flex-col rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-2xl overflow-hidden animate-modal-pop`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-4 bg-[var(--bg-canvas)]/70 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            {icon && (
+              <div className="w-10 h-10 rounded-xl bg-[var(--lapis-50)] border border-[var(--lapis-100)] text-[var(--lapis-600)] flex items-center justify-center shrink-0">
+                {icon}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="font-display font-bold text-base sm:text-lg text-[var(--text-primary)] truncate">
+                {title}
+              </h3>
+              {subtitle && (
+                <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-2 rounded-xl hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">{children}</div>
+
+        {footer && (
+          <div className="px-6 py-4 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+export interface SanadSelectOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+  badge?: string;
+}
+
+/**
+ * SanadSelect — Custom animated RTL/LTR dropdown replacing ugly native browser <select> elements!
+ */
+export function SanadSelect({
+  value,
+  onChange,
+  options,
+  placeholder = "اختر…",
+  searchable = false,
+  className = "",
+  compact = false,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  options: SanadSelectOption[];
+  placeholder?: string;
+  searchable?: boolean;
+  className?: string;
+  compact?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [open]);
+
+  const activeOpt = options.find((o) => o.value === value);
+  const filtered = query.trim()
+    ? options.filter(
+        (o) =>
+          o.label.toLowerCase().includes(query.toLowerCase()) ||
+          (o.sublabel ?? "").toLowerCase().includes(query.toLowerCase())
+      )
+    : options;
+
+  return (
+    <div ref={containerRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v);
+          setQuery("");
+        }}
+        className={`w-full flex items-center justify-between gap-2 rounded-xl border bg-[var(--bg-surface)] text-start transition cursor-pointer ${
+          compact ? "px-3 py-1.5 text-xs" : "px-3.5 py-2.5 text-xs sm:text-sm"
+        } ${
+          open
+            ? "border-[var(--lapis-600)] ring-2 ring-[var(--lapis-600)]/15"
+            : "border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
+        }`}
+      >
+        <span className="truncate font-semibold text-[var(--text-primary)]">
+          {activeOpt ? activeOpt.label : placeholder}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform duration-200 ${
+            open ? "rotate-180 text-[var(--lapis-600)]" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-1.5 w-full min-w-[210px] rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xl overflow-hidden animate-modal-pop">
+          {searchable && (
+            <div className="p-2 border-b border-[var(--border-subtle)]">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute top-1/2 -translate-y-1/2 start-2.5" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="ابحث…"
+                  className="w-full ps-8 pe-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] text-xs outline-none"
+                  autoFocus
+                />
+              </div>
+            </div>
+          )}
+          <div className="max-h-60 overflow-y-auto p-1.5 space-y-0.5">
+            {filtered.length === 0 ? (
+              <div className="p-3 text-center text-xs text-[var(--text-muted)]">
+                لا توجد نتائج مطابقة
+              </div>
+            ) : (
+              filtered.map((opt) => {
+                const selected = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(opt.value);
+                      setOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-start transition cursor-pointer ${
+                      selected
+                        ? "bg-[var(--lapis-50)] text-[var(--lapis-600)]"
+                        : "hover:bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{opt.label}</div>
+                      {opt.sublabel && (
+                        <div className="text-[11px] text-[var(--text-muted)] truncate">
+                          {opt.sublabel}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {opt.badge && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-semibold">
+                          {opt.badge}
+                        </span>
+                      )}
+                      {selected && <Check className="w-3.5 h-3.5 text-[var(--lapis-600)]" />}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface PickableDeviceItem {
+  id: string;
+  hostname: string;
+  ip: string;
+  category: string;
+  domainJoined: boolean;
+  site: string;
+}
+
+/**
+ * WorkstationPicker — Interactive visual picker for selecting Employee Allowed PCs
+ * directly from discovered Network / Active Directory devices (ZERO manual typing!).
+ */
+export function WorkstationPicker({
+  devices,
+  selectedCsv,
+  onChangeCsv,
+}: {
+  devices: PickableDeviceItem[];
+  selectedCsv: string;
+  onChangeCsv: (nextCsv: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const isAll = selectedCsv.trim().toUpperCase() === "ALL" || selectedCsv.trim() === "";
+  const selectedNames = isAll
+    ? []
+    : selectedCsv
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  const candidateDevices = devices.filter(
+    (d) =>
+      (d.category === "Workstation" || d.category === "Server") &&
+      (!search.trim() ||
+        d.hostname.toLowerCase().includes(search.toLowerCase()) ||
+        d.ip.includes(search))
+  );
+
+  const shortHost = (h: string) => h.split(".")[0];
+
+  const toggleHost = (hostname: string) => {
+    const short = shortHost(hostname);
+    const exists = selectedNames.some(
+      (x) => x.toLowerCase() === short.toLowerCase()
+    );
+    const next = exists
+      ? selectedNames.filter((x) => x.toLowerCase() !== short.toLowerCase())
+      : [...selectedNames, short];
+    onChangeCsv(next.length === 0 ? "ALL" : next.join(","));
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeCsv("ALL")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+              isAll
+                ? "bg-[var(--lapis-600)] text-white"
+                : "bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            السماح من أي جهاز (ALL)
+          </button>
+          {selectedNames.map((name) => (
+            <span
+              key={name}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--lapis-50)] border border-[var(--lapis-500)]/40 text-[var(--lapis-600)] text-xs font-bold"
+            >
+              <Laptop className="w-3 h-3" />
+              <span className="font-mono-tech">{name}</span>
+              <button
+                type="button"
+                onClick={() => toggleHost(name)}
+                className="hover:text-[var(--critical)] cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-52">
+          <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute top-1/2 -translate-y-1/2 start-2.5" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="فلتر أجهزة الشبكة…"
+            className="w-full ps-8 pe-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs outline-none focus:border-[var(--lapis-600)]"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pe-1">
+        {candidateDevices.map((dev) => {
+          const short = shortHost(dev.hostname);
+          const checked = selectedNames.some(
+            (x) => x.toLowerCase() === short.toLowerCase()
+          );
+          const Icon = dev.category === "Server" ? Server : Monitor;
+          return (
+            <button
+              key={dev.id}
+              type="button"
+              onClick={() => toggleHost(dev.hostname)}
+              className={`p-2.5 rounded-xl border text-start flex items-center justify-between gap-2 transition cursor-pointer ${
+                checked
+                  ? "bg-[var(--lapis-50)] border-[var(--lapis-600)] shadow-xs"
+                  : "bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    checked
+                      ? "bg-[var(--lapis-600)] text-white"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="font-mono-tech text-xs font-bold text-[var(--text-primary)] truncate">
+                    {short}
+                  </div>
+                  <div className="text-[10px] text-[var(--text-muted)] truncate">
+                    {dev.ip} • {dev.site} • {dev.domainJoined ? "بالدومين" : "جديد"}
+                  </div>
+                </div>
+              </div>
+              <div
+                className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                  checked
+                    ? "bg-[var(--lapis-600)] border-[var(--lapis-600)] text-white"
+                    : "border-[var(--border-strong)]"
+                }`}
+              >
+                {checked && <Check className="w-3 h-3" />}
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

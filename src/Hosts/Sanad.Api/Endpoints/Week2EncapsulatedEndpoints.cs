@@ -97,6 +97,14 @@ public sealed record FortiGateLogDownloadRequestDto(
     FortiGateLogFilterQuery Filter,
     IReadOnlyList<FortiGateSyslogEventDto> SourceEvents);
 
+public sealed record GpoSearchApiRequestDto(
+    GpoTargetedSearchQuery Query,
+    IReadOnlyList<GpoSummaryDto>? GposSnapshot = null);
+
+public sealed record NetworkRadarFilterApiRequestDto(
+    NetworkRadarFilterQuery Query,
+    IReadOnlyList<NetworkAssetSummaryDto>? AssetsSnapshot = null);
+
 public static class Week2EncapsulatedEndpoints
 {
     public static void MapWeek2Endpoints(this IEndpointRouteBuilder app)
@@ -110,20 +118,19 @@ public static class Week2EncapsulatedEndpoints
         // 2. Targeted GPO Search Endpoint
         group.MapPost("/directory/gpo/search", (
             ITenantContext tenantContext,
-            GpoTargetedSearchQuery query,
-            IReadOnlyList<GpoSummaryDto>? gposSnapshot) =>
+            GpoSearchApiRequestDto request) =>
         {
             if (!tenantContext.IsResolved)
             {
                 return Results.Unauthorized();
             }
 
-            if (query.SearchText is { Length: > 200 })
+            if (request.Query.SearchText is { Length: > 200 })
             {
                 return Results.BadRequest(new { error = "SearchText exceeds maximum allowed length (200 chars)." });
             }
 
-            var hits = GpoIntelligenceEngine.SearchGpos(gposSnapshot ?? [], query);
+            var hits = GpoIntelligenceEngine.SearchGpos(request.GposSnapshot ?? [], request.Query);
             return Results.Ok(new { totalHits = hits.Count, hits });
         });
 
@@ -155,15 +162,14 @@ public static class Week2EncapsulatedEndpoints
         // 4. Network Radar Filtered Asset Query
         group.MapPost("/network-radar/assets/filter", (
             ITenantContext tenantContext,
-            NetworkRadarFilterQuery query,
-            IReadOnlyList<NetworkAssetSummaryDto>? assetsSnapshot) =>
+            NetworkRadarFilterApiRequestDto request) =>
         {
             if (!tenantContext.IsResolved)
             {
                 return Results.Unauthorized();
             }
 
-            var filtered = NetworkRadarIntelligenceEngine.FilterAssets(assetsSnapshot ?? [], query);
+            var filtered = NetworkRadarIntelligenceEngine.FilterAssets(request.AssetsSnapshot ?? [], request.Query);
             return Results.Ok(new { count = filtered.Count, assets = filtered });
         });
 

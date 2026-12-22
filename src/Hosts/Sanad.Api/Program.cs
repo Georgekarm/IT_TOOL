@@ -106,6 +106,7 @@ app.MapGet("/api/v1/system/modules", (IEnumerable<ISanadModule> registeredModule
 
 app.MapWeek2Endpoints();
 app.MapDeepTechSimulationEndpoints();
+app.MapAuthAndSecurityEndpoints();
 app.MapGrpcService<AgentGrpcGatewayService>();
 app.MapHub<AgentFallbackHub>("/hubs/agent-fallback");
 
